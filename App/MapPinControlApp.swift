@@ -27,11 +27,11 @@ final class LabModel: ObservableObject {
 
     init() {
         #if targetEnvironment(simulator)
-        status = "模拟器预览，操作只更新此界面的状态。"
+        status = "Simulator preview. Location changes apply only to this screen."
         #else
         do {
             paired = try PairingRecord.read() != nil
-            status = paired ? "已配对，设置位置时会自动连接本机隧道。" : "请先开启开发者模式并配对。"
+            status = paired ? "iPhone paired. Setting a location starts the local tunnel." : "Turn on Developer Mode and pair this iPhone to get started."
         } catch {
             status = error.localizedDescription
         }
@@ -44,7 +44,7 @@ final class LabModel: ObservableObject {
         let attempt = UUID()
         pairingAttempt = attempt
         pairing = true
-        status = "正在准备配对。允许通知后，在系统设置也能看到配对码。"
+        status = "Preparing to pair. Allow notifications to see the pairing code while Settings is open."
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
         guard pairingAttempt == attempt else { return }
         let host = PairingHost(status: { [weak self] in self?.status = $0 }) { [weak self] result in
@@ -55,7 +55,7 @@ final class LabModel: ObservableObject {
             do {
                 try PairingRecord.save(result.get())
                 paired = true
-                status = "配对完成。首次设置位置时，iOS 会询问是否允许添加 VPN 配置。"
+                status = "Pairing complete. iOS will ask to add a VPN configuration the first time you set a location."
             } catch {
                 status = error.localizedDescription
             }
@@ -72,7 +72,7 @@ final class LabModel: ObservableObject {
         } else {
             pairingAttempt = nil
             pairing = false
-            status = "配对已取消。"
+            status = "Pairing canceled."
         }
         #endif
     }
@@ -91,20 +91,20 @@ final class LabModel: ObservableObject {
         defer { busy = false }
 
         #if !targetEnvironment(simulator)
-        status = "正在连接本机隧道…"
+        status = "Connecting the local tunnel…"
         do {
-            guard let record = try PairingRecord.read() else { throw LabError("请先完成配对。") }
+            guard let record = try PairingRecord.read() else { throw LabError("Pair this iPhone first.") }
             let reuseTransport = try await tunnel.connect()
-            status = coordinate == nil ? "正在恢复定位…" : "正在提交模拟坐标…"
+            status = coordinate == nil ? "Restoring location…" : "Sending the simulated location…"
             try await service.apply(coordinate, record: record, reuseTransport: reuseTransport)
             if coordinate == nil { tunnel.disconnect() }
         } catch {
             status = error.localizedDescription
             return
         }
-        status = coordinate == nil ? "已发送恢复命令。" : "已向 iOS 发送模拟坐标。"
+        status = coordinate == nil ? "Restore command sent." : "Simulated location sent to iOS."
         #else
-        status = coordinate == nil ? "预览已清除。" : "预览已更新。"
+        status = coordinate == nil ? "Preview cleared." : "Preview updated."
         #endif
         active = coordinate
     }
@@ -133,10 +133,10 @@ private struct LabView: View {
                     MapReader { proxy in
                         Map(position: $camera) {
                             if let target {
-                                Marker("待提交", coordinate: target).tint(.indigo)
+                                Marker("Target", coordinate: target).tint(.indigo)
                             }
                             if let active = model.active {
-                                Annotation("已提交", coordinate: active) {
+                                Annotation("Last Sent", coordinate: active) {
                                     Image(systemName: "location.circle.fill")
                                         .font(.title2)
                                         .foregroundStyle(.white, .indigo)
@@ -153,17 +153,17 @@ private struct LabView: View {
                     }
                     .frame(height: 320)
                     .clipShape(.rect(cornerRadius: 20))
-                    .accessibilityLabel("点按地图选择模拟位置")
+                    .accessibilityLabel("Tap the map to choose a simulated location")
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("目标坐标").font(.headline)
+                        Text("Target Coordinates").font(.headline)
                         HStack(spacing: 12) {
-                            coordinateField("纬度", text: $latitude)
-                            coordinateField("经度", text: $longitude)
+                            coordinateField("Latitude", text: $latitude)
+                            coordinateField("Longitude", text: $longitude)
                         }
 
                         HStack {
-                            Button("设置位置", systemImage: "location.fill") {
+                            Button("Set Location", systemImage: "location.fill") {
                                 guard let target else { return }
                                 recenter(on: target)
                                 Task { await model.apply(target) }
@@ -171,12 +171,12 @@ private struct LabView: View {
                             .buttonStyle(.borderedProminent)
                             .disabled(target == nil || !model.canApply)
 
-                            Button("恢复定位") { Task { await model.apply(nil) } }
+                            Button("Restore Location") { Task { await model.apply(nil) } }
                                 .buttonStyle(.bordered)
                                 .disabled(!model.canApply)
                         }
                         if target == nil {
-                            Text("纬度范围 ±90°，经度范围 ±180°。")
+                            Text("Latitude must be between −90° and 90°. Longitude must be between −180° and 180°.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -184,12 +184,12 @@ private struct LabView: View {
 
                     #if !targetEnvironment(simulator)
                     VStack(alignment: .leading, spacing: 12) {
-                        Label(model.paired ? "本机已配对" : "本机开发者配对", systemImage: "iphone")
+                        Label(model.paired ? "iPhone Paired" : "Developer Pairing", systemImage: "iphone")
                             .font(.headline)
                         if model.pairing {
-                            Button("取消配对") { model.cancelPairing() }
+                            Button("Cancel Pairing") { model.cancelPairing() }
                         } else {
-                            Button(model.paired ? "重新配对" : "开始配对") {
+                            Button(model.paired ? "Pair Again" : "Start Pairing") {
                                 Task { await model.startPairing() }
                             }
                             .disabled(model.busy || model.active != nil)

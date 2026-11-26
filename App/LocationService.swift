@@ -23,7 +23,7 @@ enum PairingRecord {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = item as? Data else {
-            throw LabError("无法读取本机配对记录（\(status)）。")
+            throw LabError("Could not read the pairing record (Keychain status \(status)).")
         }
         return data
     }
@@ -36,7 +36,7 @@ enum PairingRecord {
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             status = SecItemAdd(item as CFDictionary, nil)
         }
-        guard status == errSecSuccess else { throw LabError("无法保存配对记录（\(status)）。") }
+        guard status == errSecSuccess else { throw LabError("Could not save the pairing record (Keychain status \(status)).") }
     }
 }
 
@@ -45,7 +45,7 @@ func checkIDevice(_ error: UnsafeMutablePointer<IdeviceFfiError>?, _ context: St
     guard let error else { return }
     defer { idevice_error_free(error) }
     // The native diagnostic can contain connection or device details.
-    throw LabError("\(context)（idevice \(error.pointee.code)）。")
+    throw LabError("\(context) (idevice error \(error.pointee.code)).")
 }
 #endif
 
@@ -77,10 +77,10 @@ final class LocationService: @unchecked Sendable {
         try record.withUnsafeBytes { bytes in
             try checkIDevice(
                 rp_pairing_file_from_bytes(bytes.bindMemory(to: UInt8.self).baseAddress, UInt(bytes.count), &pairing),
-                "配对记录无效"
+                "The pairing record is invalid"
             )
         }
-        guard let pairing else { throw LabError("配对记录为空。") }
+        guard let pairing else { throw LabError("The pairing record is empty.") }
         defer { rp_pairing_file_free(pairing) }
 
         var address = sockaddr_in()
@@ -88,7 +88,7 @@ final class LocationService: @unchecked Sendable {
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = UInt16(49_152).bigEndian
         guard inet_pton(AF_INET, TunnelConfiguration.peerIPv4, &address.sin_addr) == 1 else {
-            throw LabError("无法解析本机隧道地址。")
+            throw LabError("Could not parse the local tunnel address.")
         }
         let tunnelError = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -98,19 +98,19 @@ final class LocationService: @unchecked Sendable {
                 )
             }
         }
-        try checkIDevice(tunnelError, "本机隧道已连接，但无法联系 iOS 开发者服务。请确认开发者模式和 Wi-Fi 已开启")
-        guard let adapter, let discovery else { throw LabError("开发者连接未返回会话。") }
-        try checkIDevice(remote_server_connect_rsd(adapter, discovery, &server), "无法连接 Instruments 开发者服务")
-        guard let server else { throw LabError("开发者服务未返回会话。") }
-        try checkIDevice(location_simulation_new(server, &location), "无法打开定位模拟服务")
-        guard let location else { throw LabError("定位模拟服务未返回会话。") }
+        try checkIDevice(tunnelError, "The local tunnel connected, but iOS developer services are unavailable. Check that Developer Mode and Wi-Fi are on")
+        guard let adapter, let discovery else { throw LabError("The developer connection did not return a session.") }
+        try checkIDevice(remote_server_connect_rsd(adapter, discovery, &server), "Could not connect to Instruments")
+        guard let server else { throw LabError("Instruments did not return a session.") }
+        try checkIDevice(location_simulation_new(server, &location), "Could not open the location simulation service")
+        guard let location else { throw LabError("The location simulation service did not return a session.") }
         return location
     }
     #endif
 
     func apply(_ coordinate: CLLocationCoordinate2D?, record: Data, reuseTransport: Bool) async throws {
         #if targetEnvironment(simulator)
-        throw LabError("设备定位服务需要实体 iPhone。")
+        throw LabError("Location simulation requires a physical iPhone.")
         #else
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
@@ -119,9 +119,9 @@ final class LocationService: @unchecked Sendable {
                     let client = try self.open(record)
                     if let coordinate {
                         try checkIDevice(location_simulation_set(client, coordinate.latitude, coordinate.longitude),
-                                         "无法设置模拟位置")
+                                         "Could not set the simulated location")
                     } else {
-                        try checkIDevice(location_simulation_clear(client), "无法恢复真实定位")
+                        try checkIDevice(location_simulation_clear(client), "Could not restore the device location")
                         self.close()
                     }
                     continuation.resume()

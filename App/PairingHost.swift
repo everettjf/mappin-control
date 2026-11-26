@@ -34,12 +34,12 @@ final class PairingHost: NSObject, @preconcurrency NetServiceDelegate {
             }
             try checkIDevice(pairable_host_prepare(
                 "MapPin Control", nil, false, &identity, &name, &txt, &length, nil
-            ), "无法生成本机配对身份")
+            ), "Could not create a developer pairing identity")
             guard let name, let txt,
                   let records = try PropertyListSerialization.propertyList(
                       from: Data(bytes: txt, count: Int(length)), format: nil
                   ) as? [String: String] else {
-                throw LabError("无法读取 Bonjour 配对信息。")
+                throw LabError("Could not read the Bonjour pairing information.")
             }
 
             let (fd, port) = try Self.openListener()
@@ -57,12 +57,12 @@ final class PairingHost: NSObject, @preconcurrency NetServiceDelegate {
             service.publish(options: [.noAutoRename])
 
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Developer pairing") { [weak self] in
-                Task { @MainActor in self?.cancel("配对在后台超时，请返回 App 重试。") }
+                Task { @MainActor in self?.cancel("Pairing timed out in the background. Return to MapPin Control and try again.") }
             }
             timeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(90))
                 guard !Task.isCancelled else { return }
-                self?.cancel("配对等待超时，请重试。")
+                self?.cancel("Pairing timed out. Try again.")
             }
         } catch {
             finish(.failure(error))
@@ -70,14 +70,14 @@ final class PairingHost: NSObject, @preconcurrency NetServiceDelegate {
     }
 
     func netServiceDidPublish(_ sender: NetService) {
-        status("在系统设置的「隐私与安全性 → 开发者模式」中选择与 MapPin Control 配对。")
+        status("In Settings, go to Privacy & Security → Developer Mode and select MapPin Control.")
     }
 
     func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
-        cancel("无法发布配对服务。请检查本地网络权限。")
+        cancel("Could not advertise the pairing service. Check the Local Network permission.")
     }
 
-    func cancel(_ message: String = "配对已取消。") {
+    func cancel(_ message: String = "Pairing canceled.") {
         guard !finished else { return }
         let error = LabError(message)
         if let connectedFD {
@@ -124,10 +124,10 @@ final class PairingHost: NSObject, @preconcurrency NetServiceDelegate {
 
     private func showPIN(_ pin: String) {
         guard !finished, cancellation == nil else { return }
-        status("在系统设置输入配对码 \(pin)")
+        status("Enter pairing code \(pin) in Settings.")
         let content = UNMutableNotificationContent()
-        content.title = "MapPin Control 配对"
-        content.body = "在开发者设置中输入 \(pin)"
+        content.title = "MapPin Control Pairing"
+        content.body = "Enter \(pin) in Developer Mode settings."
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: notificationID, content: content, trigger: nil)
         )
@@ -185,7 +185,7 @@ final class PairingHost: NSObject, @preconcurrency NetServiceDelegate {
 
     private static func openListener() throws -> (Int32, UInt16) {
         let fd = Darwin.socket(AF_INET6, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw LabError("无法创建配对监听器。") }
+        guard fd >= 0 else { throw LabError("Could not open a socket for pairing.") }
         var ipv6Only: Int32 = 0
         var address = sockaddr_in6()
         address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
@@ -204,7 +204,7 @@ final class PairingHost: NSObject, @preconcurrency NetServiceDelegate {
         }
         guard bound else {
             Darwin.close(fd)
-            throw LabError("无法绑定本机配对端口。")
+            throw LabError("Could not open a local port for pairing.")
         }
         return (fd, UInt16(bigEndian: address.sin6_port))
     }
@@ -227,14 +227,14 @@ private final class Handshake: @unchecked Sendable {
         try checkIDevice(pairable_host_accept_fd(identity, fd, { pin, context in
             guard let pin, let context else { return }
             Unmanaged<Handshake>.fromOpaque(context).takeUnretainedValue().onPIN(String(cString: pin))
-        }, Unmanaged.passUnretained(self).toOpaque(), nil, &record), "开发者配对失败")
-        guard let record else { throw LabError("系统未返回配对记录。") }
+        }, Unmanaged.passUnretained(self).toOpaque(), nil, &record), "Developer pairing failed")
+        guard let record else { throw LabError("iOS did not return a pairing record.") }
         defer { rp_pairing_file_free(record) }
 
         var bytes: UnsafeMutablePointer<UInt8>?
         var count: UInt = 0
-        try checkIDevice(rp_pairing_file_to_bytes(record, &bytes, &count), "无法编码配对记录")
-        guard let bytes else { throw LabError("系统返回了空配对记录。") }
+        try checkIDevice(rp_pairing_file_to_bytes(record, &bytes, &count), "Could not encode the pairing record")
+        guard let bytes else { throw LabError("iOS returned an empty pairing record.") }
         defer { idevice_data_free(bytes, count) }
         return Data(bytes: bytes, count: Int(count))
     }

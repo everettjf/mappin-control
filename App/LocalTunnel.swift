@@ -3,7 +3,7 @@ import NetworkExtension
 
 @MainActor
 final class LocalTunnel {
-    private static let profileName = "MapPin Control 本机隧道"
+    private static let profileName = "MapPin Control Local Tunnel"
     private var manager: NETunnelProviderManager?
 
     /// Returns true when an existing transport can be reused.
@@ -36,7 +36,7 @@ final class LocalTunnel {
             return manager
         }
         guard let bundleID = Bundle.main.bundleIdentifier else {
-            throw LabError("无法识别 MapPin Control 的隧道扩展。")
+            throw LabError("Could not identify the MapPin Control tunnel extension.")
         }
         let providerID = bundleID + TunnelConfiguration.extensionSuffix
         let ownedProfiles = try await NETunnelProviderManager.loadAllFromPreferences().filter {
@@ -70,10 +70,10 @@ final class LocalTunnel {
         let deadline = clock.now + .seconds(12)
         while connection.status != target {
             guard connection.status != .invalid else {
-                throw LabError("本机隧道配置无效，请重试。")
+                throw LabError("The local tunnel configuration is invalid. Try again.")
             }
             guard clock.now < deadline else {
-                throw LabError(target == .connected ? "本机隧道连接超时。" : "本机隧道关闭超时。")
+                throw LabError(target == .connected ? "The local tunnel took too long to connect." : "The local tunnel took too long to disconnect.")
             }
             try await Task.sleep(for: .milliseconds(150))
         }
