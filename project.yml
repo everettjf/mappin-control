@@ -1,0 +1,56 @@
+name: MapPinControl
+options:
+  deploymentTarget:
+    iOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    LOCATION_LAB_BUNDLE_ID: dev.locationlab.prototype
+targets:
+  MapPinControl:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - IDeviceBridge.h
+          - MapPinControl.entitlements
+      - Shared
+    dependencies:
+      - target: LocalTunnel
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(LOCATION_LAB_BUNDLE_ID)"
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/MapPinControl.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        "SWIFT_OBJC_BRIDGING_HEADER[sdk=iphoneos*]": App/IDeviceBridge.h
+        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/.build/idevice"
+        "OTHER_LDFLAGS[sdk=iphoneos*]": "$(inherited) \"$(PROJECT_DIR)/.build/idevice/libidevice_ffi.a\""
+  LocalTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Tunnel
+        excludes:
+          - Info.plist
+          - LocalTunnel.entitlements
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(LOCATION_LAB_BUNDLE_ID).LocalTunnel"
+        INFOPLIST_FILE: Tunnel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Tunnel/LocalTunnel.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  MapPinControl:
+    build:
+      targets:
+        MapPinControl: all
+    run:
+      config: Debug

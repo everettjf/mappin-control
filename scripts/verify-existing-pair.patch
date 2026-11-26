@@ -1,0 +1,19 @@
+diff --git a/ffi/src/tunnel_provider.rs b/ffi/src/tunnel_provider.rs
+index 0648a48..e22325d 100644
+--- a/ffi/src/tunnel_provider.rs
++++ b/ffi/src/tunnel_provider.rs
+@@ -331,8 +331,12 @@ pub unsafe extern "C" fn tunnel_create_rppairing(
+         let conn = RpPairingSocket::new(stream);
+ 
+         let mut rpc = RemotePairingClient::new(conn, &host);
+-        rpc.connect(rpf, async || get_pin(pin_callback, &ctx))
+-            .await?;
++        if pin_callback.is_some() {
++            rpc.connect(rpf, async || get_pin(pin_callback, &ctx)).await?;
++        } else {
++            rpc.attempt_pair_verify().await?;
++            rpc.validate_pairing(rpf).await?;
++        }
+ 
+         finish_tunnel(&mut rpc, socket_addr).await
+     });
